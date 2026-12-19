@@ -104,7 +104,8 @@ public class Candidate {
     }
 
     public void replaceSkills(Set<String> newSkills) {
-        this.skills = new HashSet<>(newSkills);
+        skills.retainAll(newSkills);
+        skills.addAll(newSkills);
     }
 
     public UUID getId() {
