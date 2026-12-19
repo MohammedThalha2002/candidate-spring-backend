@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: candidates
+      POSTGRES_USER: candidates
+      POSTGRES_PASSWORD: candidates
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U candidates -d candidates"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/candidates
+      DB_USERNAME: candidates
+      DB_PASSWORD: candidates
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:

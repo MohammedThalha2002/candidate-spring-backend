@@ -70,7 +70,7 @@ Base path: `/api/v1/candidates`. Full, interactive spec: `/swagger-ui.html` (raw
 |----------|-------------------------------|------------------------------------------------------|
 | `POST`   | `/api/v1/candidates`          | 201 + `Location` header, 400 invalid, 409 duplicate email |
 | `GET`    | `/api/v1/candidates/{id}`     | 200, 404                                             |
-| `PUT`    | `/api/v1/candidates/{id}`     | 200, 400, 404, 409 duplicate email or stale `version` |
+| `PUT`    | `/api/v1/candidates/{id}`     | 200, 400, 404, 409 duplicate email                    |
 | `DELETE` | `/api/v1/candidates/{id}`     | 204, 404 (soft delete)                               |
 | `GET`    | `/api/v1/candidates?…`        | 200 paged search                                     |
 
@@ -91,13 +91,13 @@ Only `firstName`, `lastName` and `email` are required. `status` defaults to `NEW
 
 ### Update
 
-`PUT` replaces all editable fields. Send back the `version` you last read; if someone changed the candidate since, you get 409 instead of overwriting their change.
+`PUT` replaces all editable fields.
 
 ```bash
 curl -X PUT localhost:8080/api/v1/candidates/{id} \
   -H 'Content-Type: application/json' \
   -d '{ "firstName": "Asha", "lastName": "Rao", "email": "asha.rao@example.com",
-        "status": "INTERVIEWING", "skills": ["java", "kafka"], "version": 0 }'
+        "status": "INTERVIEWING", "skills": ["java", "kafka"] }'
 ```
 
 ### Search and filter
