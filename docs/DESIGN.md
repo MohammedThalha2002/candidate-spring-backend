@@ -24,7 +24,7 @@ HTTP ─► RequestIdFilter ─► CandidateController ─► CandidateService �
 ```
 
 - **Controller:** HTTP concerns only (binding, `@Valid`, status codes, `Location` header).
-- **Service:** the rules (unique email, optimistic locking, soft delete, normalisation). One transaction per method. Entities never leave the service; it returns DTOs. This lets `spring.jpa.open-in-view` stay off.
+- **Service:** the rules (unique email, optimistic locking, soft delete, normalisation). One transaction per method. Entities never leave the service; it returns DTOs. This keeps lazy-loading inside the transaction and lets `spring.jpa.open-in-view` stay off.
 - **Repository + Specifications:** dynamic queries are built with the JPA Criteria API, so every value is a bound parameter.
 - **Package by feature** (`candidate/`) instead of by layer, so adding a feature like `job/` or `application/` doesn't mean touching five folders.
 
@@ -52,7 +52,7 @@ Decisions:
 | Decision | Why | Trade-off |
 |---|---|---|
 | **UUIDv7 primary keys**, generated in the app | Not guessable (unlike 1, 2, 3…), so ids can't be enumerated. Time-ordered, so inserts append to the end of the B-tree instead of random pages like UUIDv4. The app knows the id before insert. | 16 bytes instead of 8 |
-| **Skills in a separate table** | "Has skill X" is an indexed lookup; it's normalised; a skills catalogue can be added later | Extra queries to load skills |
+| **Skills in a separate table** | "Has skill X" is an indexed lookup; it's normalised; a skills catalogue can be added later | One more query per page (batched, see §6) |
 | **Email unique only among non-deleted rows** (partial unique index) | Soft-deleting a candidate shouldn't block re-adding them | The rule is enforced by the DB index; the service also checks first to give a friendly 409 |
 | **Soft delete** (`deleted_at`) | Recruiting data is often needed for audit or recovery; accidental deletes can be undone | Rows accumulate; would need a purge/archival job and GDPR hard-delete (see §9) |
 | **`search_text` generated column** | One lower-cased column to search, kept in sync by Postgres, with a trigram index | Postgres-specific |
@@ -90,6 +90,7 @@ Measured with 200k synthetic candidates on PostgreSQL 16 (`docs/perf-check.sql` 
 
 ## 6. Performance
 
+- **No N+1 queries:** skills are lazy, with `@BatchSize(100)`, so a page of 20 candidates loads all their skills in one extra query.
 - **`open-in-view` is off:** DB connections are held only for the duration of the service method, not while JSON is written.
 - **JDBC batching** is on for inserts and updates.
 - **`saveAndFlush` on writes:** constraint violations surface inside the service and timestamps are populated before mapping.
