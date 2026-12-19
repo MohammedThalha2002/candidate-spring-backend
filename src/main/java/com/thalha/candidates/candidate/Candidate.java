@@ -11,6 +11,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -33,6 +34,9 @@ public class Candidate {
 
     @Id
     private UUID id;
+
+    @Version
+    private Long version;
 
     @Column(name = "first_name", nullable = false, length = 100)
     private String firstName;
@@ -105,6 +109,10 @@ public class Candidate {
 
     public UUID getId() {
         return id;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 
     public String getFirstName() {

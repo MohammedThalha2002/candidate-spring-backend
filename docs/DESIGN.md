@@ -24,7 +24,7 @@ HTTP ─► RequestIdFilter ─► CandidateController ─► CandidateService �
 ```
 
 - **Controller:** HTTP concerns only (binding, `@Valid`, status codes, `Location` header).
-- **Service:** the rules (unique email, soft delete, normalisation). One transaction per method. Entities never leave the service; it returns DTOs. This lets `spring.jpa.open-in-view` stay off.
+- **Service:** the rules (unique email, optimistic locking, soft delete, normalisation). One transaction per method. Entities never leave the service; it returns DTOs. This lets `spring.jpa.open-in-view` stay off.
 - **Repository + Specifications:** dynamic queries are built with the JPA Criteria API, so every value is a bound parameter.
 - **Package by feature** (`candidate/`) instead of by layer, so adding a feature like `job/` or `application/` doesn't mean touching five folders.
 
@@ -36,7 +36,7 @@ Why not microservices: one bounded context with one table group doesn't justify 
 candidates                                     candidate_skills
 ───────────────────────────────────────        ─────────────────────────
 id                 uuid  PK (UUIDv7)           candidate_id uuid FK ─┐ PK
-                                               skill        varchar(50) ┘
+version            bigint (optimistic lock)    skill        varchar(50) ┘
 first_name, last_name   varchar(100) not null
 email              varchar(254) not null       index (skill, candidate_id)
 phone, current_title, current_company, location
@@ -64,8 +64,8 @@ Decisions:
 
 - Resource-oriented REST under `/api/v1` (versioned from day one).
 - `POST` returns **201 + `Location`**; `DELETE` returns **204**; missing → **404**; conflicts → **409**; bad input → **400**.
-- **`PUT` is a full replacement** of editable fields.
-- **Separate request and response DTOs** (Java records), never the entity. Clients can't set `id` or timestamps, and unknown JSON fields are rejected (`fail-on-unknown-properties`), which blocks mass-assignment and catches typos.
+- **`PUT` is a full replacement** of editable fields and must carry the `version` the client last read. If it doesn't match, the client gets 409 instead of silently overwriting someone else's edit (the lost-update problem). Hibernate's `@Version` also guards against two requests racing at the same moment.
+- **Separate request and response DTOs** (Java records), never the entity. Clients can't set `id`, `version` or timestamps, and unknown JSON fields are rejected (`fail-on-unknown-properties`), which blocks mass-assignment and catches typos.
 - **Search is `GET` with query parameters.** It's cacheable and bookmarkable, and filters bind into a validated `CandidateFilter` record.
   - Different filters combine with AND.
   - `status` matches *any* listed value, because a candidate has one status.
@@ -115,7 +115,7 @@ Measured with 200k synthetic candidates on PostgreSQL 16 (`docs/perf-check.sql` 
 | Bean Validation | 400 with a list of field errors |
 | Malformed JSON, bad UUID, wrong type, unknown route or method | 400 / 404 / 405, via Spring's handler, same format |
 | `ResourceNotFoundException` | 404 |
-| Duplicate email (checked in the service, or caught from the unique index) | 409 |
+| Duplicate email (checked in the service, or caught from the unique index), stale version, `OptimisticLockingFailureException` | 409 |
 | Anything else | 500 with a generic message; full stack trace logged with the request id |
 
 **Logging:**
@@ -128,10 +128,10 @@ Measured with 200k synthetic candidates on PostgreSQL 16 (`docs/perf-check.sql` 
 
 | Layer | Class | What it proves | Needs |
 |---|---|---|---|
-| Unit | `CandidateServiceTest` | Rules: normalisation, duplicate email, soft delete, deleted = missing | Nothing (Mockito) |
+| Unit | `CandidateServiceTest` | Rules: normalisation, duplicate email, stale version, soft delete, deleted = missing | Nothing (Mockito) |
 | Unit | `UuidV7Test` | Version/variant bits, timestamp layout, ordering, no collisions | Nothing |
 | Web slice | `CandidateControllerTest` | Status codes, validation messages, problem-details shape, no internal leaks, request id, `Location` | Nothing (`@WebMvcTest`) |
-| Integration | `CandidateApiIntegrationTest` | Full stack on real Postgres: migrations, CRUD lifecycle, partial unique index, every filter, ALL-skills logic, LIKE escaping, paging and sorting | Docker (Testcontainers) or `TEST_DB_URL` |
+| Integration | `CandidateApiIntegrationTest` | Full stack on real Postgres: migrations, CRUD lifecycle, optimistic locking, partial unique index, every filter, ALL-skills logic, LIKE escaping, paging and sorting | Docker (Testcontainers) or `TEST_DB_URL` |
 
 **Why real Postgres instead of H2:** the design relies on Postgres features (generated columns, partial and trigram indexes). H2 would either fail on them or pass tests that break in production.
 

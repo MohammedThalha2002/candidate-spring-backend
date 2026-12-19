@@ -54,7 +54,8 @@ public class CandidateController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Replace a candidate's editable fields")
+    @Operation(summary = "Replace a candidate's editable fields",
+            description = "Send the version you last read. 409 if the candidate changed since then.")
     public CandidateResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateCandidateRequest request) {
         return service.update(id, request);
     }

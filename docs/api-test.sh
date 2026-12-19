@@ -46,7 +46,8 @@ curl -s -X POST "$API" -H "$JSON" -d '{
 step "3. Get by id (expect 200)"
 curl -s "$API/$ID" | jq .
 
-step "4. Update (PUT replaces all editable fields; status is required)"
+step "4. Update (PUT replaces all editable fields; status and version are required)"
+VERSION=$(curl -s "$API/$ID" | jq -r .version)
 curl -s -X PUT "$API/$ID" -H "$JSON" -d '{
   "firstName": "Asha",
   "lastName": "Rao",
@@ -56,8 +57,15 @@ curl -s -X PUT "$API/$ID" -H "$JSON" -d '{
   "experienceYears": 5,
   "noticePeriodDays": 30,
   "status": "INTERVIEWING",
-  "skills": ["java", "kafka"]
-}' | jq '{id, status, skills}'
+  "skills": ["java", "kafka"],
+  "version": '"$VERSION"'
+}' | jq '{id, status, skills, version}'
+
+step "4b. Update with a stale version (expect 409)"
+curl -s -X PUT "$API/$ID" -H "$JSON" -d '{
+  "firstName": "Asha", "lastName": "Rao", "email": "asha.rao.'"$RUN"'@example.com",
+  "status": "OFFERED", "version": '"$VERSION"'
+}' | jq .
 
 step "5. Search: everything, first page (default size 20, newest first)"
 curl -s "$API" | jq '{totalElements, page, size, names: [.content[].firstName]}'

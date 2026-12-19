@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -78,22 +79,33 @@ class CandidateServiceTest {
     }
 
     @Test
+    void updateRejectsStaleVersion() {
+        Candidate existing = existingCandidate(3L);
+        when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> service.update(existing.getId(), updateRequest("asha.rao@example.com", 2L)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("modified by someone else");
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
     void updateRejectsEmailOwnedByAnotherCandidate() {
-        Candidate existing = existingCandidate();
+        Candidate existing = existingCandidate(0L);
         when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
         when(repository.existsByEmailAndIdNot("taken@example.com", existing.getId())).thenReturn(true);
 
-        assertThatThrownBy(() -> service.update(existing.getId(), updateRequest("taken@example.com")))
+        assertThatThrownBy(() -> service.update(existing.getId(), updateRequest("taken@example.com", 0L)))
                 .isInstanceOf(ConflictException.class);
     }
 
     @Test
     void updateAppliesChanges() {
-        Candidate existing = existingCandidate();
+        Candidate existing = existingCandidate(0L);
         when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
         when(repository.saveAndFlush(existing)).thenReturn(existing);
 
-        CandidateResponse response = service.update(existing.getId(), updateRequest("asha.rao@example.com"));
+        CandidateResponse response = service.update(existing.getId(), updateRequest("asha.rao@example.com", 0L));
 
         assertThat(response.status()).isEqualTo(CandidateStatus.INTERVIEWING);
         assertThat(response.currentTitle()).isEqualTo("Staff Engineer");
@@ -102,7 +114,7 @@ class CandidateServiceTest {
 
     @Test
     void deleteIsSoftAndUsesTheClock() {
-        Candidate existing = existingCandidate();
+        Candidate existing = existingCandidate(0L);
         when(repository.findById(existing.getId())).thenReturn(Optional.of(existing));
 
         service.delete(existing.getId());
@@ -113,16 +125,18 @@ class CandidateServiceTest {
 
     @Test
     void deletedCandidateIsTreatedAsMissing() {
-        Candidate deleted = existingCandidate();
+        Candidate deleted = existingCandidate(0L);
         deleted.markDeleted(NOW);
         when(repository.findById(deleted.getId())).thenReturn(Optional.of(deleted));
 
         assertThatThrownBy(() -> service.get(deleted.getId())).isInstanceOf(ResourceNotFoundException.class);
     }
 
-    private static Candidate existingCandidate() {
+    private static Candidate existingCandidate(long version) {
         Candidate candidate = Candidate.newCandidate();
         CandidateMapper.apply(createRequest("asha.rao@example.com", Set.of("java")), candidate);
+        // version is managed by Hibernate in real runs; set it directly for the unit test.
+        ReflectionTestUtils.setField(candidate, "version", version);
         return candidate;
     }
 
@@ -131,8 +145,8 @@ class CandidateServiceTest {
                 "Chennai", new BigDecimal("4.5"), 30, null, skills);
     }
 
-    private static UpdateCandidateRequest updateRequest(String email) {
+    private static UpdateCandidateRequest updateRequest(String email, long version) {
         return new UpdateCandidateRequest("Asha", "Rao", email, null, "Staff Engineer", "Acme", "Bengaluru",
-                new BigDecimal("5.0"), 60, CandidateStatus.INTERVIEWING, Set.of("Kafka", "Go"));
+                new BigDecimal("5.0"), 60, CandidateStatus.INTERVIEWING, Set.of("Kafka", "Go"), version);
     }
 }

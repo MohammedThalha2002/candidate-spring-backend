@@ -20,6 +20,7 @@ public record CandidateResponse(
         Integer noticePeriodDays,
         CandidateStatus status,
         List<String> skills,
+        Long version,
         Instant createdAt,
         Instant updatedAt
 ) {

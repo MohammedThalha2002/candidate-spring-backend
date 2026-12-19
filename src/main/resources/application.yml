@@ -27,7 +27,7 @@ spring:
     enabled: true
 
   jackson:
-    # Reject unknown fields (typos, or clients trying to set id/createdAt).
+    # Reject unknown fields (typos, or clients trying to set id/version/createdAt).
     deserialization:
       fail-on-unknown-properties: true
     default-property-inclusion: non_null

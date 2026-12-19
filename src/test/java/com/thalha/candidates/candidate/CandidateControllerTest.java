@@ -146,7 +146,7 @@ class CandidateControllerTest {
         UUID id = UUID.randomUUID();
         when(service.create(any())).thenReturn(new CandidateResponse(
                 id, "Asha", "Rao", "asha@example.com", null, null, null, null, null, null,
-                CandidateStatus.NEW, List.of(), null, null));
+                CandidateStatus.NEW, List.of(), 0L, null, null));
 
         mvc.perform(post("/api/v1/candidates")
                         .contentType(MediaType.APPLICATION_JSON)

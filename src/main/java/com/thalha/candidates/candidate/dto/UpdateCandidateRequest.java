@@ -15,6 +15,10 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.Set;
 
+/**
+ * {@code version} must be the version the client last read. If someone else updated the
+ * candidate in between, the request fails with 409 instead of silently overwriting their change.
+ */
 public record UpdateCandidateRequest(
         @NotBlank @Size(max = 100) String firstName,
         @NotBlank @Size(max = 100) String lastName,
@@ -26,6 +30,7 @@ public record UpdateCandidateRequest(
         @DecimalMin("0.0") @DecimalMax("60.0") @Digits(integer = 2, fraction = 1) BigDecimal experienceYears,
         @Min(0) @Max(365) Integer noticePeriodDays,
         @NotNull CandidateStatus status,
-        @Size(max = CandidateFields.MAX_SKILLS) Set<@NotBlank @Size(max = 50) String> skills
+        @Size(max = CandidateFields.MAX_SKILLS) Set<@NotBlank @Size(max = 50) String> skills,
+        @NotNull @Min(0) Long version
 ) implements CandidateFields {
 }

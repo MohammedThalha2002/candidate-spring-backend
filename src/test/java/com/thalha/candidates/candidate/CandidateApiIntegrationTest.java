@@ -84,6 +84,7 @@ class CandidateApiIntegrationTest {
         String id = created.get("id").asText();
         assertThat(created.get("email").asText()).isEqualTo("asha.rao@example.com");
         assertThat(created.get("status").asText()).isEqualTo("NEW");
+        assertThat(created.get("version").asLong()).isZero();
         assertThat(created.hasNonNull("createdAt")).isTrue();
 
         mvc.perform(get("/api/v1/candidates/{id}", id))
@@ -96,12 +97,13 @@ class CandidateApiIntegrationTest {
                                 {"firstName": "Asha", "lastName": "Rao", "email": "asha.rao@example.com",
                                  "currentTitle": "Senior Backend Engineer", "location": "Bengaluru",
                                  "experienceYears": 5, "noticePeriodDays": 15, "status": "INTERVIEWING",
-                                 "skills": ["java", "kafka"]}
+                                 "skills": ["java", "kafka"], "version": 0}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.currentTitle").value("Senior Backend Engineer"))
                 .andExpect(jsonPath("$.status").value("INTERVIEWING"))
-                .andExpect(jsonPath("$.skills", containsInAnyOrder("java", "kafka")));
+                .andExpect(jsonPath("$.skills", containsInAnyOrder("java", "kafka")))
+                .andExpect(jsonPath("$.version").value(1));
 
         mvc.perform(delete("/api/v1/candidates/{id}", id)).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/candidates/{id}", id)).andExpect(status().isNotFound());
@@ -110,6 +112,21 @@ class CandidateApiIntegrationTest {
         // Soft delete: the row is still in the table, just hidden.
         Integer rows = jdbc.queryForObject("SELECT count(*) FROM candidates WHERE id = ?::uuid", Integer.class, id);
         assertThat(rows).isEqualTo(1);
+    }
+
+    @Test
+    void updateWithStaleVersionReturns409() throws Exception {
+        String id = create(candidate("Asha", "asha@example.com", "NEW", 3, List.of("java"))).get("id").asText();
+        String update = """
+                {"firstName": "Asha", "lastName": "Rao", "email": "asha@example.com",
+                 "status": "SCREENING", "version": %d}
+                """;
+
+        mvc.perform(put("/api/v1/candidates/{id}", id).contentType(MediaType.APPLICATION_JSON).content(update.formatted(0)))
+                .andExpect(status().isOk());
+        // A second client still holding version 0 must not overwrite the first client's change.
+        mvc.perform(put("/api/v1/candidates/{id}", id).contentType(MediaType.APPLICATION_JSON).content(update.formatted(0)))
+                .andExpect(status().isConflict());
     }
 
     @Test

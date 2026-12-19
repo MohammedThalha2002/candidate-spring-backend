@@ -26,6 +26,7 @@ final class CandidateMapper {
                 c.getNoticePeriodDays(),
                 c.getStatus(),
                 c.getSkills().stream().sorted().toList(),
+                c.getVersion(),
                 c.getCreatedAt(),
                 c.getUpdatedAt());
     }

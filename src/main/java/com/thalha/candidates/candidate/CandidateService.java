@@ -54,13 +54,17 @@ public class CandidateService {
     @Transactional
     public CandidateResponse update(UUID id, UpdateCandidateRequest request) {
         Candidate candidate = load(id);
+        if (!candidate.getVersion().equals(request.version())) {
+            throw new ConflictException("The candidate was modified by someone else (current version "
+                    + candidate.getVersion() + "). Reload it and try again.");
+        }
         String email = CandidateMapper.normalizeEmail(request.email());
         if (!email.equals(candidate.getEmail()) && repository.existsByEmailAndIdNot(email, id)) {
             throw duplicateEmail();
         }
         CandidateMapper.apply(request, candidate);
         Candidate saved = repository.saveAndFlush(candidate);
-        log.info("Updated candidate id={}", id);
+        log.info("Updated candidate id={} version={}", id, saved.getVersion());
         return CandidateMapper.toResponse(saved);
     }
 
